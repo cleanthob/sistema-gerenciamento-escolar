@@ -1,0 +1,232 @@
+.campus-scene {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: min(100%, 620px);
+  min-height: 520px;
+  margin-inline: auto;
+  place-items: center;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.campus-scene:active {
+  cursor: grabbing;
+}
+
+.campus-scene:focus-visible {
+  outline: 2px solid rgb(137 224 255 / 70%);
+  outline-offset: 5px;
+}
+
+.campus-canvas-host {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+}
+
+.campus-canvas-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.campus-render-error {
+  position: absolute;
+  inset: 35% 12% auto;
+  z-index: 1;
+  color: #d2e2eb;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.campus-halo {
+  position: absolute;
+  z-index: 0;
+  width: 65%;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  filter: blur(80px);
+  pointer-events: none;
+}
+
+.campus-halo-a {
+  top: 14%;
+  left: 18%;
+  background: rgb(51 164 255 / 18%);
+}
+
+.campus-halo-b {
+  right: 12%;
+  bottom: 8%;
+  width: 42%;
+  background: rgb(32 225 210 / 14%);
+}
+
+.campus-float-card {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 190px;
+  padding: 11px 13px;
+  border: 1px solid rgb(177 218 255 / 18%);
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgb(15 31 54 / 92%), rgb(15 27 46 / 84%));
+  box-shadow: 0 16px 42px rgb(0 0 0 / 25%);
+  backdrop-filter: blur(14px);
+  animation: campus-card-float 5s ease-in-out infinite;
+}
+
+.campus-float-card-top {
+  top: 13%;
+  right: 0;
+}
+
+.campus-float-card-side {
+  bottom: 19%;
+  left: 0;
+  animation-delay: -2.2s;
+}
+
+.campus-float-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: rgb(75 179 255 / 15%);
+  color: #a4e9ff;
+}
+
+.campus-float-icon-violet {
+  background: rgb(161 129 255 / 15%);
+  color: #d3c4ff;
+}
+
+.campus-float-card strong,
+.campus-float-card small {
+  display: block;
+  white-space: nowrap;
+}
+
+.campus-float-card strong {
+  color: #f0f8ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.campus-float-card small {
+  margin-top: 3px;
+  color: #9fb3c3;
+  font-size: 9px;
+}
+
+.campus-model-controls {
+  position: absolute;
+  z-index: 4;
+  right: 50%;
+  bottom: 8%;
+  display: flex;
+  gap: 6px;
+  transform: translateX(50%);
+}
+
+.campus-model-controls button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid rgb(177 218 255 / 22%);
+  border-radius: 10px;
+  background: rgb(15 31 54 / 92%);
+  color: #c9f3ff;
+  backdrop-filter: blur(12px);
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    transform 180ms ease;
+  cursor: pointer;
+}
+
+.campus-model-controls button:hover {
+  transform: translateY(-2px);
+  border-color: rgb(137 224 255 / 60%);
+  background: rgb(36 80 121 / 94%);
+}
+
+.campus-model-controls button:focus-visible {
+  outline: 2px solid #89e0ff;
+  outline-offset: 2px;
+}
+
+.campus-model-caption {
+  position: absolute;
+  z-index: 3;
+  right: 50%;
+  bottom: 1.5%;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: max-content;
+  transform: translateX(50%);
+  color: rgb(190 214 237 / 72%);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@keyframes campus-card-float {
+  0%,
+  100% { translate: 0 0; }
+  50% { translate: 0 -7px; }
+}
+
+@media (max-width: 640px) {
+  .campus-scene {
+    min-height: 410px;
+  }
+
+  .campus-float-card {
+    min-width: 0;
+    padding: 8px 9px;
+    gap: 7px;
+  }
+
+  .campus-float-card-top {
+    top: 11%;
+    right: -2%;
+  }
+
+  .campus-float-card-side {
+    bottom: 18%;
+    left: -2%;
+  }
+
+  .campus-float-card strong {
+    font-size: 9px;
+  }
+
+  .campus-float-card small {
+    font-size: 8px;
+  }
+
+  .campus-model-caption {
+    font-size: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campus-float-card {
+    animation: none;
+  }
+
+  .campus-model-controls button {
+    transition: none;
+  }
+}

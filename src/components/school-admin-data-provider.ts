@@ -1,4 +1,7 @@
-import { HttpError, type DataProvider, type RaRecord } from "react-admin";
+export type AdminRecord = { id: string | number; [key: string]: unknown };
+
+type AdminListResult = { data: AdminRecord[]; total: number };
+type Sort = { field: string; order: "ASC" | "DESC" };
 
 const endpoints: Record<string, string> = {
   users: "/api/staff",
@@ -10,262 +13,167 @@ const endpoints: Record<string, string> = {
   lessons: "/api/lessons",
 };
 
-type ListParams = Parameters<DataProvider["getList"]>[1];
-type ListResult = Awaited<ReturnType<DataProvider["getList"]>>;
-type OneParams = Parameters<DataProvider["getOne"]>[1];
-type OneResult = Awaited<ReturnType<DataProvider["getOne"]>>;
+function isRecord(value: unknown): value is AdminRecord {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      ("string" === typeof (value as Record<string, unknown>).id ||
+        "number" === typeof (value as Record<string, unknown>).id),
+  );
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  let response: Response;
+  const response = await fetch(url, {
+    ...init,
+    credentials: "same-origin",
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+  const text = await response.text();
+  let payload: unknown;
   try {
-    response = await fetch(url, {
-      ...init,
-      credentials: "same-origin",
-      headers: {
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
-        ...init?.headers,
-      },
-    });
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    throw new HttpError(
-      `${getAdminAction(url, init?.method)}. Verifique sua conexão e tente novamente.`,
-      0,
+    payload = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error("O servidor retornou uma resposta inválida. Tente novamente.");
+  }
+  const body =
+    payload && typeof payload === "object"
+      ? (payload as Record<string, unknown>)
+      : {};
+  if (!response.ok) {
+    throw new Error(
+      typeof body.error === "string"
+        ? body.error
+        : "Não foi possível concluir a operação. Confira os dados e tente novamente.",
     );
   }
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok)
-    throw new HttpError(
-      payload.error ??
-        `${getAdminAction(url, init?.method)}. Confira os dados e tente novamente.`,
-      response.status,
-      payload,
-    );
   return payload as T;
 }
 
-function getAdminAction(url: string, method = "GET"): string {
-  const segments = new URL(url, "http://admin.local").pathname.split("/");
-  const resource = segments[2];
-  const labels: Record<string, string> = {
-    staff: "a equipe escolar",
-    students: "o cadastro do(a) aluno(a)",
-    attendance: "o registro de presença",
-    sanctions: "a ocorrência",
-    payments: "a mensalidade",
-    grades: "a nota",
-    lessons: "a aula",
-  };
-  const target = labels[resource] ?? "os dados solicitados";
-  const action =
-    method === "POST"
-      ? "cadastrar"
-      : method === "PATCH" || method === "PUT"
-        ? "atualizar"
-        : method === "DELETE"
-          ? "arquivar"
-          : "carregar";
-  return `Não foi possível ${action} ${target}`;
-}
-
-function nestedValue(record: Record<string, unknown>, path: string): unknown {
+function getNestedValue(record: AdminRecord, path: string): unknown {
   return path.split(".").reduce<unknown>((value, key) => {
     if (!value || typeof value !== "object") return undefined;
     return (value as Record<string, unknown>)[key];
   }, record);
 }
 
-function matchesFilter(record: RaRecord, filter: Record<string, unknown>) {
-  return Object.entries(filter).every(([key, expected]) => {
-    if (expected === undefined || expected === null || expected === "")
-      return true;
-    if (key === "q") return matchesQuery(record, String(expected));
-    const actual = nestedValue(record as Record<string, unknown>, key);
-    if (typeof actual === "string")
-      return actual
-        .toLocaleLowerCase("pt-BR")
-        .includes(String(expected).toLocaleLowerCase("pt-BR"));
-    return actual === expected;
-  });
-}
+function containsQuery(record: AdminRecord, query: string): boolean {
+  const normalizedQuery = query
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR");
 
-function matchesQuery(record: RaRecord, query: string): boolean {
-  const normalize = (value: string) =>
-    value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase("pt-BR");
-  const normalizedQuery = normalize(query.trim());
-  if (!normalizedQuery) return true;
-
-  function containsQuery(value: unknown): boolean {
+  function contains(value: unknown): boolean {
     if (typeof value === "string" || typeof value === "number") {
-      return normalize(String(value)).includes(normalizedQuery);
+      return String(value)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase("pt-BR")
+        .includes(normalizedQuery);
     }
-    if (Array.isArray(value)) return value.some(containsQuery);
+    if (Array.isArray(value)) return value.some(contains);
     if (value && typeof value === "object")
-      return Object.values(value).some(containsQuery);
+      return Object.values(value).some(contains);
     return false;
   }
 
-  return containsQuery(record);
+  return contains(record);
 }
 
-async function getList(
+function parseList(value: unknown): AdminListResult {
+  if (!value || typeof value !== "object") {
+    throw new Error("O servidor retornou uma lista inválida.");
+  }
+  const result = value as { data?: unknown; total?: unknown };
+  if (!Array.isArray(result.data) || !result.data.every(isRecord)) {
+    throw new Error("O servidor retornou registros em formato inválido.");
+  }
+  return {
+    data: result.data,
+    total:
+      typeof result.total === "number" && Number.isFinite(result.total)
+        ? result.total
+        : result.data.length,
+  };
+}
+
+export async function getAdminList(
   resource: string,
-  params: ListParams,
-): Promise<ListResult> {
+  query: string,
+  page: number,
+  perPage: number,
+  sort: Sort,
+): Promise<AdminListResult> {
   const endpoint = endpoints[resource];
   if (!endpoint) throw new Error(`Recurso desconhecido: ${resource}`);
-
   const search = new URLSearchParams();
-  const query = params.filter.q;
-  if (typeof query === "string" && query.trim()) search.set("q", query.trim());
-  if (params.filter.studentId)
-    search.set("studentId", String(params.filter.studentId));
-  if (params.filter.date) search.set("date", String(params.filter.date));
+  if (query.trim()) search.set("q", query.trim());
   const serverPaginated = resource === "students" || resource === "users";
   if (serverPaginated) {
-    search.set("page", String(params.pagination?.page ?? 1));
-    search.set("perPage", String(params.pagination?.perPage ?? 25));
-    search.set("sort", params.sort?.field ?? "name");
-    search.set("order", params.sort?.order ?? "ASC");
+    search.set("page", String(page));
+    search.set("perPage", String(perPage));
+    search.set("sort", sort.field);
+    search.set("order", sort.order);
   }
 
-  const response = await request<{ data: RaRecord[]; total: number }>(
-    `${endpoint}${search.size ? `?${search}` : ""}`,
+  const response = parseList(
+    await request<unknown>(`${endpoint}${search.size ? `?${search}` : ""}`),
   );
-  if (serverPaginated) return response as ListResult;
+  if (serverPaginated) return response;
 
-  let data = response.data.filter((record) =>
-    matchesFilter(record, params.filter),
+  const filtered = query.trim()
+    ? response.data.filter((record) => containsQuery(record, query.trim()))
+    : response.data;
+  const direction = sort.order === "DESC" ? -1 : 1;
+  const ordered = [...filtered].sort((first, second) =>
+    String(getNestedValue(first, sort.field) ?? "").localeCompare(
+      String(getNestedValue(second, sort.field) ?? ""),
+      "pt-BR",
+      { numeric: true },
+    ) * direction,
   );
-  const sortField = params.sort?.field;
-  if (sortField) {
-    const direction = params.sort?.order === "DESC" ? -1 : 1;
-    data = [...data].sort((first, second) => {
-      const left = nestedValue(first as Record<string, unknown>, sortField);
-      const right = nestedValue(second as Record<string, unknown>, sortField);
-      return (
-        String(left ?? "").localeCompare(String(right ?? ""), "pt-BR", {
-          numeric: true,
-        }) * direction
-      );
-    });
-  }
-  const total = data.length;
-  const page = params.pagination?.page ?? 1;
-  const perPage = params.pagination?.perPage ?? 25;
-  return {
-    data: data.slice((page - 1) * perPage, page * perPage),
-    total,
-  } as ListResult;
+  const start = (page - 1) * perPage;
+  return { data: ordered.slice(start, start + perPage), total: ordered.length };
 }
 
-async function getOne(resource: string, params: OneParams): Promise<OneResult> {
-  const endpoint = endpoints[resource];
-  if (!endpoint) throw new Error(`Recurso desconhecido: ${resource}`);
-  if (resource === "users") {
-    const result = await request<{ data: RaRecord }>(
-      `${endpoint}?id=${encodeURIComponent(String(params.id))}`,
-    );
-    return result as OneResult;
-  }
-  return request<{ data: RaRecord }>(
-    `${endpoint}/${encodeURIComponent(String(params.id))}`,
-  ) as Promise<OneResult>;
-}
-
-async function updateRecord(
+export async function getAdminRecord(
   resource: string,
   id: string | number,
-  data: Record<string, unknown>,
-) {
+): Promise<AdminRecord> {
   const endpoint = endpoints[resource];
   if (!endpoint) throw new Error(`Recurso desconhecido: ${resource}`);
-  const url =
-    resource === "payments"
-      ? `${endpoint}/${encodeURIComponent(String(id))}`
-      : `${endpoint}/${encodeURIComponent(String(id))}`;
-  return request<{ data: RaRecord }>(url, {
-    method: "PATCH",
-    body: JSON.stringify(data),
-  });
+  const result = await request<{ data: unknown }>(
+    `${endpoint}/${encodeURIComponent(String(id))}`,
+  );
+  if (!isRecord(result.data)) throw new Error("O servidor retornou um registro inválido.");
+  return result.data;
 }
 
-async function deleteRecord(resource: string, id: string | number) {
+export async function saveAdminRecord(
+  resource: string,
+  id: string | undefined,
+  data: Record<string, unknown>,
+): Promise<void> {
   const endpoint = endpoints[resource];
   if (!endpoint) throw new Error(`Recurso desconhecido: ${resource}`);
-  return request<{ data: RaRecord }>(
-    `${endpoint}/${encodeURIComponent(String(id))}`,
-    { method: "DELETE" },
+  await request<{ data: unknown }>(
+    id ? `${endpoint}/${encodeURIComponent(id)}` : endpoint,
+    {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(data),
+    },
   );
 }
 
-const providerImplementation = {
-  getList,
-  getOne,
-  getMany: async (
-    resource: string,
-    params: Parameters<DataProvider["getMany"]>[1],
-  ) => {
-    const records = await Promise.all(
-      params.ids.map((id) =>
-        getOne(resource, { id, meta: params.meta, signal: params.signal }),
-      ),
-    );
-    return { data: records.map((record) => record.data) };
-  },
-  getManyReference: async (
-    resource: string,
-    params: Parameters<DataProvider["getManyReference"]>[1],
-  ) =>
-    getList(resource, {
-      pagination: params.pagination,
-      sort: params.sort,
-      filter: { ...params.filter, [params.target]: params.id },
-      meta: params.meta,
-      signal: params.signal,
-    } as ListParams),
-  create: async (
-    resource: string,
-    params: Parameters<DataProvider["create"]>[1],
-  ) => {
-    const endpoint = endpoints[resource];
-    if (!endpoint) throw new Error(`Recurso desconhecido: ${resource}`);
-    return request<{ data: RaRecord }>(endpoint, {
-      method: "POST",
-      body: JSON.stringify(params.data),
-    });
-  },
-  update: async (
-    resource: string,
-    params: Parameters<DataProvider["update"]>[1],
-  ) =>
-    updateRecord(resource, params.id, params.data as Record<string, unknown>),
-  updateMany: async (
-    resource: string,
-    params: Parameters<DataProvider["updateMany"]>[1],
-  ) => {
-    await Promise.all(
-      params.ids.map((id) =>
-        updateRecord(resource, id, params.data as Record<string, unknown>),
-      ),
-    );
-    return { data: params.ids };
-  },
-  delete: async (
-    resource: string,
-    params: Parameters<DataProvider["delete"]>[1],
-  ) => deleteRecord(resource, params.id),
-  deleteMany: async (
-    resource: string,
-    params: Parameters<DataProvider["deleteMany"]>[1],
-  ) => {
-    await Promise.all(params.ids.map((id) => deleteRecord(resource, id)));
-    return { data: params.ids };
-  },
-};
-
-export const adminDataProvider =
-  providerImplementation as unknown as DataProvider;
+export async function deleteAdminRecord(
+  resource: string,
+  id: string,
+): Promise<void> {
+  const endpoint = endpoints[resource];
+  if (!endpoint) throw new Error(`Recurso desconhecido: ${resource}`);
+  await request<unknown>(`${endpoint}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}

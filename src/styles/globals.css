@@ -109,8 +109,131 @@
     text-rendering: optimizeLegibility;
   }
 
+  a,
+  button,
+  input,
+  textarea,
+  select {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   button {
     @apply cursor-pointer;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  :is(
+    main:not(.story-page):not([data-reveal-page]) > header,
+    main:not(.story-page):not([data-reveal-page]) > section,
+    main:not(.story-page):not([data-reveal-page]) > footer,
+    main:not(.story-page):not([data-reveal-page]) > article,
+    main:not(.story-page):not([data-reveal-page]) > form,
+    main:not(.story-page):not([data-reveal-page]) > div > header,
+    main:not(.story-page):not([data-reveal-page]) > div > section,
+    main:not(.story-page):not([data-reveal-page]) section,
+    main:not(.story-page):not([data-reveal-page]) article,
+    main:not(.story-page):not([data-reveal-page]) form,
+    .auth-panel > div,
+    .portal-metric-grid > article
+  ) {
+    animation: reveal-as-you-scroll linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 100%;
+  }
+}
+
+@keyframes reveal-as-you-scroll {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 30px, 0) scale(0.99);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.scroll-reveal {
+  transition:
+    opacity 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--scroll-reveal-delay, 0ms);
+  will-change: opacity, transform, filter;
+}
+
+.scroll-reveal[data-reveal-state="hidden"] {
+  opacity: 0;
+  transform: translate3d(0, 30px, 0) scale(0.99);
+  filter: blur(5px);
+}
+
+.scroll-reveal[data-reveal-state="visible"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0);
+}
+
+[data-scroll-card] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-scroll-card]::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    280px circle at var(--spotlight-x, 50%) var(--spotlight-y, 0%),
+    rgb(111 202 255 / 11%),
+    transparent 68%
+  );
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 250ms ease;
+}
+
+[data-scroll-card] > * {
+  position: relative;
+  z-index: 1;
+}
+
+[data-scroll-card]:hover::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    main:not(.story-page):not([data-reveal-page]) > header,
+    main:not(.story-page):not([data-reveal-page]) > section,
+    main:not(.story-page):not([data-reveal-page]) > footer,
+    main:not(.story-page):not([data-reveal-page]) > article,
+    main:not(.story-page):not([data-reveal-page]) > form,
+    main:not(.story-page):not([data-reveal-page]) > div > header,
+    main:not(.story-page):not([data-reveal-page]) > div > section,
+    main:not(.story-page):not([data-reveal-page]) section,
+    main:not(.story-page):not([data-reveal-page]) article,
+    main:not(.story-page):not([data-reveal-page]) form,
+    .auth-panel > div,
+    .portal-metric-grid > article
+  ) {
+    animation: none;
+    filter: none;
+    transform: none;
+  }
+  .scroll-reveal {
+    opacity: 1;
+    filter: none;
+    transform: none;
+    transition: none;
+  }
+  [data-scroll-card]::after {
+    transition: none;
   }
 }
 
@@ -226,6 +349,7 @@
   .portal-page {
     max-width: 90rem;
     min-height: calc(100vh - 4rem);
+    min-height: calc(100svh - 4rem);
     padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 4vw, 3rem);
     margin: 0 auto;
   }

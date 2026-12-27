@@ -86,7 +86,7 @@ export function StudentLoginForm() {
           placeholder="Digite sua matrícula"
           aria-invalid={Boolean(errors.identifier)}
           aria-describedby={errors.identifier ? "student-id-error" : undefined}
-          className="h-12 rounded-md text-sm"
+          className="h-12 rounded-md text-base sm:text-sm"
           {...register("identifier")}
         />
         <FormError id="student-id-error">
@@ -109,7 +109,7 @@ export function StudentLoginForm() {
           aria-describedby={
             errors.password ? "student-password-error" : undefined
           }
-          className="h-12 rounded-md text-sm"
+          className="h-12 rounded-md text-base sm:text-sm"
           {...register("password")}
         />
         <FormError id="student-password-error">
@@ -159,7 +159,7 @@ export function StaffLoginForm() {
           placeholder="nome@escola.edu.br"
           aria-invalid={Boolean(errors.identifier)}
           aria-describedby={errors.identifier ? "staff-email-error" : undefined}
-          className="h-12 rounded-md text-sm"
+          className="h-12 rounded-md text-base sm:text-sm"
           {...register("identifier")}
         />
         <FormError id="staff-email-error">
@@ -182,7 +182,7 @@ export function StaffLoginForm() {
           aria-describedby={
             errors.password ? "staff-password-error" : undefined
           }
-          className="h-12 rounded-md text-sm"
+          className="h-12 rounded-md text-base sm:text-sm"
           {...register("password")}
         />
         <FormError id="staff-password-error">
@@ -325,23 +325,46 @@ export function StudentChangePasswordForm() {
 export function LogoutButton() {
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
+  const [error, setError] = useState("");
 
   async function logout() {
+    if (isPending) return;
     setIsPending(true);
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
+    setError("");
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Não foi possível encerrar a sessão.");
+      router.replace("/login");
+      router.refresh();
+    } catch (reason) {
+      setError(
+        reason instanceof TypeError
+          ? "Não foi possível conectar ao serviço de autenticação. Verifique sua conexão e tente novamente."
+          : reason instanceof Error
+            ? reason.message
+            : "Não foi possível encerrar a sessão. Tente novamente.",
+      );
+      setIsPending(false);
+    }
   }
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={logout}
-      disabled={isPending}
-      className="h-10"
-    >
-      {isPending ? "Saindo..." : "Sair da conta"}
-    </Button>
+    <div className="space-y-2">
+      <Button
+        type="button"
+        variant="outline"
+        onClick={logout}
+        disabled={isPending}
+        aria-busy={isPending}
+        className="h-10"
+      >
+        {isPending ? "Saindo..." : "Sair da conta"}
+      </Button>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }

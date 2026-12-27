@@ -13,7 +13,7 @@ export default function BackButton({
   return (
     <Link
       href={href}
-      className="group/button mb-2 inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-[#39a0ed] px-4 text-xs font-semibold text-[#071521] transition-all outline-none hover:bg-[#75baf2] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 active:translate-y-px"
+      className="group/button mb-2 inline-flex min-h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border bg-secondary px-4 text-sm font-semibold text-secondary-foreground transition-colors outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
     >
       <ArrowLeft size={14} />
       {text}
